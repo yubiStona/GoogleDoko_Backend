@@ -31,6 +31,7 @@ describe("Backend Security & Authentication Audit", () => {
       authService.login({
         identifier: "vendor@googledoko.com",
         password: "password123", // the old insecure demo password
+        expectedRole: "vendor",
       })
     ).rejects.toThrow("INVALID_CREDENTIALS");
   });
