@@ -36,6 +36,40 @@ describe("Backend Security & Authentication Audit", () => {
     ).rejects.toThrow("INVALID_CREDENTIALS");
   });
 
+  it("strictly blocks admin credentials when attempting to login via customer or vendor expectedRole", async () => {
+    const fakeAdmin = {
+      id: 1,
+      email: "admin@googledoko.com",
+      password: await bcrypt.hash("SuperSecretAdminPass123!", 10),
+      role: UserRole.ADMIN,
+    };
+
+    vi.spyOn(userRepository, "createQueryBuilder").mockReturnValue({
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orWhere: vi.fn().mockReturnThis(),
+      getOne: vi.fn().mockResolvedValue(fakeAdmin),
+    } as any);
+
+    // Customer portal login attempt by admin
+    await expect(
+      authService.login({
+        identifier: "admin@googledoko.com",
+        password: "SuperSecretAdminPass123!",
+        expectedRole: "customer",
+      })
+    ).rejects.toThrow("FORBIDDEN");
+
+    // Vendor portal login attempt by admin
+    await expect(
+      authService.login({
+        identifier: "admin@googledoko.com",
+        password: "SuperSecretAdminPass123!",
+        expectedRole: "vendor",
+      })
+    ).rejects.toThrow("FORBIDDEN");
+  });
+
   it("strictly enforces ADMIN_INVITE_KEY environment variable on admin registration", async () => {
     const originalEnv = process.env.ADMIN_INVITE_KEY;
     delete process.env.ADMIN_INVITE_KEY;
