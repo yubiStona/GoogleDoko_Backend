@@ -8,7 +8,7 @@ const defaultContent = {
   eyebrow: "Good food. Better choices. Local love.",
   title: "Welcome to GoogleDoko",
   description: "Discover local food and lifestyle products, all in one place.",
-  backgroundImage: "/landing-assets/landing-background.jpg",
+  backgroundImage: "/landing-assets/landing-background-v2.jpg?v=2",
   food: {
     eyebrow: "Fresh from Nepal",
     title: "Food with a place of origin.",

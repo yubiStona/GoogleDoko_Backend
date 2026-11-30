@@ -5,7 +5,7 @@ const defaults: Record<string, Record<string, unknown>> = {
     eyebrow: "Good food. Better choices. Local love.",
     title: "Welcome to GoogleDoko",
     description: "Discover local food and lifestyle products, all in one place.",
-    backgroundImage: "/landing-assets/landing-background.jpg",
+    backgroundImage: "/landing-assets/landing-background-v2.jpg?v=2",
     imageAlt: "Himalayan foothills, local produce and Nepalese craft",
   },
   food: {
