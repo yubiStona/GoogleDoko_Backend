@@ -16,7 +16,7 @@ const defaultContent = {
       "Shop farm fresh produce and traditional favourites from local growers.",
     button: "Explore food",
     image: "/landing-assets/food-card-scene.jpg",
-    imageAlt: "Traditional Nepali food with a Himalayan hillside and temple",
+    imageAlt: "Fresh organic produce and heritage farming from Nepal",
     href: "/food",
   },
   lifestyle: {
@@ -26,7 +26,7 @@ const defaultContent = {
       "Find thoughtful home, fashion, and handmade goods from Nepalese makers.",
     button: "Explore lifestyle",
     image: "/landing-assets/lifestyle-card-scene.jpg",
-    imageAlt: "Nepali handcrafted bag and home goods beside a mountain view",
+    imageAlt: "Authentic Nepali crafts, textiles, and home living goods",
     href: "/lifestyle-coming-soon",
   },
 };
