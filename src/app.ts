@@ -78,7 +78,12 @@ app.use(
   express.static(path.join(process.cwd(), "public", "landing"), {
     dotfiles: "ignore",
     index: false,
-    maxAge: "7d",
+    maxAge: 0,
+    setHeaders: (res) => {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
+    },
   })
 );
 
