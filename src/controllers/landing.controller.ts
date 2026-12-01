@@ -8,15 +8,15 @@ const defaultContent = {
   eyebrow: "Good food. Better choices. Local love.",
   title: "Welcome to GoogleDoko",
   description: "Discover local food and lifestyle products, all in one place.",
-  backgroundImage: "/landing-assets/landing-background.jpg",
+  backgroundImage: "/landing-assets/landing-background-v2.jpg?v=2",
   food: {
     eyebrow: "Fresh from Nepal",
     title: "Food with a place of origin.",
     description:
       "Shop farm fresh produce and traditional favourites from local growers.",
     button: "Explore food",
-    image: "/landing-assets/food-card-scene.jpg",
-    imageAlt: "Traditional Nepali food with a Himalayan hillside and temple",
+    image: "/landing-assets/food-card-v5.jpg?v=5",
+    imageAlt: "Fresh organic produce and heritage farming from Nepal",
     href: "/food",
   },
   lifestyle: {
@@ -25,8 +25,8 @@ const defaultContent = {
     description:
       "Find thoughtful home, fashion, and handmade goods from Nepalese makers.",
     button: "Explore lifestyle",
-    image: "/landing-assets/lifestyle-card-scene.jpg",
-    imageAlt: "Nepali handcrafted bag and home goods beside a mountain view",
+    image: "/landing-assets/lifestyle-card-v5.jpg?v=5",
+    imageAlt: "Authentic Nepali crafts, textiles, and home living goods",
     href: "/lifestyle-coming-soon",
   },
 };
@@ -71,7 +71,8 @@ export class LandingController {
             foodContent?.description || settings.landing_food_description || defaultContent.food.description,
           button: foodContent?.button || settings.landing_food_button || defaultContent.food.button,
           image: mediaUrl(
-            foodContent?.image || (settings.landing_food_image === "/landing-assets/food.png" || settings.landing_food_image === "/landing-assets/food-photo.jpg" ? undefined : settings.landing_food_image),
+            (foodContent?.image && foodContent.image !== "/landing-assets/food-card-scene.jpg" && foodContent.image !== "/landing-assets/food.png" && foodContent.image !== "/landing-assets/food-photo.jpg" ? foodContent.image : undefined) ||
+            (settings.landing_food_image && settings.landing_food_image !== "/landing-assets/food-card-scene.jpg" && settings.landing_food_image !== "/landing-assets/food.png" && settings.landing_food_image !== "/landing-assets/food-photo.jpg" ? settings.landing_food_image : undefined),
             defaultContent.food.image,
             origin
           ),
@@ -89,7 +90,8 @@ export class LandingController {
           button:
             lifestyleContent?.button || settings.landing_lifestyle_button || defaultContent.lifestyle.button,
           image: mediaUrl(
-            lifestyleContent?.image || (settings.landing_lifestyle_image === "/landing-assets/lifestyle.jpg" || settings.landing_lifestyle_image === "/landing-assets/lifestyle-photo.jpg" ? undefined : settings.landing_lifestyle_image),
+            (lifestyleContent?.image && lifestyleContent.image !== "/landing-assets/lifestyle-card-scene.jpg" && lifestyleContent.image !== "/landing-assets/lifestyle.jpg" && lifestyleContent.image !== "/landing-assets/lifestyle-photo.jpg" ? lifestyleContent.image : undefined) ||
+            (settings.landing_lifestyle_image && settings.landing_lifestyle_image !== "/landing-assets/lifestyle-card-scene.jpg" && settings.landing_lifestyle_image !== "/landing-assets/lifestyle.jpg" && settings.landing_lifestyle_image !== "/landing-assets/lifestyle-photo.jpg" ? settings.landing_lifestyle_image : undefined),
             defaultContent.lifestyle.image,
             origin
           ),
