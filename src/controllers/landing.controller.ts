@@ -15,7 +15,7 @@ const defaultContent = {
     description:
       "Shop farm fresh produce and traditional favourites from local growers.",
     button: "Explore food",
-    image: "/landing-assets/food-card-v4.jpg?v=4",
+    image: "/landing-assets/food-card-v5.jpg?v=5",
     imageAlt: "Fresh organic produce and heritage farming from Nepal",
     href: "/food",
   },
@@ -25,7 +25,7 @@ const defaultContent = {
     description:
       "Find thoughtful home, fashion, and handmade goods from Nepalese makers.",
     button: "Explore lifestyle",
-    image: "/landing-assets/lifestyle-card-v4.jpg?v=4",
+    image: "/landing-assets/lifestyle-card-v5.jpg?v=5",
     imageAlt: "Authentic Nepali crafts, textiles, and home living goods",
     href: "/lifestyle-coming-soon",
   },

@@ -11,13 +11,13 @@ const defaults: Record<string, Record<string, unknown>> = {
   food: {
     eyebrow: "Fresh from Nepal", title: "Food with a place of origin.",
     description: "Shop farm fresh produce and traditional favourites from local growers.",
-    button: "Explore food", image: "/landing-assets/food-card-v4.jpg?v=4",
+    button: "Explore food", image: "/landing-assets/food-card-v5.jpg?v=5",
     imageAlt: "Fresh organic produce and heritage farming from Nepal", href: "/food",
   },
   lifestyle: {
     eyebrow: "Made to be lived with", title: "Bring local craft into your home.",
     description: "Find thoughtful home, fashion, and handmade goods from Nepalese makers.",
-    button: "Explore lifestyle", image: "/landing-assets/lifestyle-card-v4.jpg?v=4",
+    button: "Explore lifestyle", image: "/landing-assets/lifestyle-card-v5.jpg?v=5",
     imageAlt: "Authentic Nepali crafts, textiles, and home living goods", href: "/lifestyle-coming-soon",
   },
   food_home_hero: { eyebrow: "From local places across Nepal", title: "Discover authentic products from their original places.", description: "Shop fresh fruits, vegetables, groceries and discover authentic local products from trusted sellers.", primaryButton: "Shop Now", secondaryButton: "Explore Local Places", image: "", imageAlt: "Fresh vegetables in a basket" },
