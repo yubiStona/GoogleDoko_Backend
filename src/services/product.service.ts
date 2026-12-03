@@ -1,6 +1,7 @@
 import { productRepository } from "../repository";
 import { Product } from "../entities/product.entity";
 import lifestyleService from "./lifestyle.service";
+import productAnnouncementService from "./product-announcement.service";
 import {
   resolveSellingUnit,
   isUnitAllowedForCategory,
@@ -195,6 +196,10 @@ export class ProductService {
 
     const saved = await productRepository.save(product);
 
+    if (Number(saved.active) === 1) {
+      void productAnnouncementService.announceIfPublished(saved).catch((error) => console.error("Product announcement failed:", error));
+    }
+
     if (data.lifestyles !== undefined || data.lifestyleIds !== undefined) {
       const assignments =
         data.lifestyles ||
@@ -222,6 +227,8 @@ export class ProductService {
     if (role === "vendor" && product.vendorUserId !== userId) {
       throw new Error("FORBIDDEN");
     }
+
+    const wasPublished = Number(product.active) === 1;
 
     const category = data.category !== undefined ? data.category : product.category;
     let sellingUnit = product.sellingUnit;
@@ -265,6 +272,10 @@ export class ProductService {
     });
 
     const saved: Product = await productRepository.save(product);
+
+    if (!wasPublished && Number(saved.active) === 1) {
+      void productAnnouncementService.announceIfPublished(saved).catch((error) => console.error("Product announcement failed:", error));
+    }
 
     if (data.lifestyles !== undefined || data.lifestyleIds !== undefined) {
       const assignments =

@@ -146,6 +146,9 @@ export class AuthService {
       return createdUser;
     });
 
+    await emailService.sendRegistrationEmail({ email: savedUser.email, firstName: savedUser.firstName, role: "customer" })
+      .catch((error) => console.error("Customer registration email could not be delivered:", error));
+
     return {
       user: this.toSafeUser(savedUser),
     };
@@ -214,6 +217,9 @@ export class AuthService {
     const vendor = await vendorRepository.findOne({
       where: { userId: savedUser.id },
     });
+
+    await emailService.sendRegistrationEmail({ email: savedUser.email, firstName: savedUser.firstName, role: "vendor" })
+      .catch((error) => console.error("Vendor registration email could not be delivered:", error));
 
     return {
       user: this.toSafeUser(savedUser, vendor),
