@@ -164,6 +164,7 @@ export class VendorService {
     const matchingOrders: any[] = [];
 
     for (const order of allOrders) {
+      if (order.paymentMethod === "eSewa Mobile Wallet" && order.paymentStatus !== "Paid") continue;
       let items: any[] = [];
       try {
         items = JSON.parse(order.itemsJson || "[]");
@@ -222,6 +223,9 @@ export class VendorService {
 
     if (!order) {
       throw new Error("ORDER_NOT_FOUND");
+    }
+    if (order.paymentMethod === "eSewa Mobile Wallet" && order.paymentStatus !== "Paid") {
+      throw new Error("PAYMENT_REQUIRED");
     }
 
     const vendorProducts = await productRepository.find({

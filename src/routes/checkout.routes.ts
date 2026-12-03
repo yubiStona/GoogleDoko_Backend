@@ -1,7 +1,7 @@
 import { Router } from "express";
 import checkoutController from "../controllers/checkout.controller";
 import { validateRequest } from "../middleware/validation.middleware";
-import { optionalAuthenticate } from "../middleware/auth.middleware";
+import { authenticate, optionalAuthenticate } from "../middleware/auth.middleware";
 import {
   calculateCheckoutValidator,
   validateCouponValidator,
@@ -27,7 +27,11 @@ router.post(
   checkoutController.validateCoupon
 );
 
-router.post("/verify-esewa", checkoutController.verifyEsewa);
+router.post("/esewa/initiate", authenticate, checkoutController.initiateEsewa);
+router.get("/esewa/success", (req, res) => checkoutController.esewaCallback(req, res, true));
+router.get("/esewa/success/:transactionUuid", (req, res) => checkoutController.esewaCallback(req, res, true));
+router.get("/esewa/failure", (req, res) => checkoutController.esewaCallback(req, res, false));
+router.get("/esewa/failure/:transactionUuid", (req, res) => checkoutController.esewaCallback(req, res, false));
 
 router.post("/verify-khalti", checkoutController.verifyKhalti);
 

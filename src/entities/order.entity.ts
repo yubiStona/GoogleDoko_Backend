@@ -85,6 +85,21 @@ export class Order {
   paymentStatus!: string;
 
   @Column({
+    name: "esewa_transaction_uuid",
+    type: "varchar",
+    length: 100,
+    nullable: true,
+  })
+  esewaTransactionUuid!: string | null;
+
+  @Column({
+    name: "clear_cart_after_payment",
+    type: "boolean",
+    default: false,
+  })
+  clearCartAfterPayment!: boolean;
+
+  @Column({
     name: "delivery_address",
     type: "text",
   })

@@ -177,6 +177,10 @@ export class AdminController {
         sendError(res, 404, messages.order.notFound);
         return;
       }
+      if (error?.message === "PAYMENT_REQUIRED") {
+        sendError(res, 400, "Verify eSewa payment before updating this order's fulfillment status.");
+        return;
+      }
       sendError(res, 500, messages.common.internalServerError);
     }
   }

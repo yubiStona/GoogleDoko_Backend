@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import {
   settingRepository,
   couponRepository,
@@ -6,6 +7,7 @@ import {
   orderRepository,
   homepageSectionRepository,
 } from "../repository";
+import orderService from "./order.service";
 
 export interface CheckoutSettings {
   deliveryFee: number;
@@ -24,6 +26,156 @@ export interface CheckoutSettings {
 }
 
 export class CheckoutService {
+  private getEsewaConfiguration() {
+    const isProduction = process.env.ESEWA_MODE === "production" ||
+      (!process.env.ESEWA_MODE && process.env.NODE_ENV === "production");
+    const formUrl = process.env.ESEWA_FORM_URL || (isProduction
+      ? "https://epay.esewa.com.np/api/epay/main/v2/form"
+      : "https://rc-epay.esewa.com.np/api/epay/main/v2/form");
+    const statusUrl = process.env.ESEWA_STATUS_URL || (isProduction
+      ? "https://esewa.com.np/api/epay/transaction/status/"
+      : "https://rc.esewa.com.np/api/epay/transaction/status/");
+    const productCode = process.env.ESEWA_PRODUCT_CODE || (isProduction ? "" : "EPAYTEST");
+    const secretKey = process.env.ESEWA_SECRET_KEY || (isProduction ? "" : "8gBm/:&EnhH.1/q");
+    if (!productCode || !secretKey) throw new Error("ESEWA_GATEWAY_NOT_CONFIGURED");
+    return { formUrl, statusUrl, productCode, secretKey };
+  }
+
+  private signEsewaFields(fields: Record<string, string>, signedFieldNames: string, secretKey: string): string {
+    const message = signedFieldNames.split(",").map((field) => `${field}=${fields[field] ?? ""}`).join(",");
+    return crypto.createHmac("sha256", secretKey).update(message).digest("base64");
+  }
+
+  async initiateEsewaPayment(userId: number, orderId: string) {
+    const order = await orderRepository.findOne({ where: { id: orderId, userId } });
+    if (!order) throw new Error("ORDER_NOT_FOUND");
+    if (!order.paymentMethod.toLowerCase().includes("esewa")) throw new Error("PAYMENT_METHOD_MISMATCH");
+    if (order.paymentStatus === "Paid") throw new Error("ORDER_ALREADY_PAID");
+    if (order.paymentStatus === "Failed") throw new Error("ORDER_PAYMENT_FAILED");
+
+    const { formUrl, productCode, secretKey } = this.getEsewaConfiguration();
+    const amount = Number(order.total);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("INVALID_ORDER_AMOUNT");
+
+    // Reuse an in-flight attempt to prevent accidental duplicate charges. A fresh UUID is
+    // assigned only after eSewa has definitively rejected or expired the prior attempt.
+    if (!order.esewaTransactionUuid) {
+      order.esewaTransactionUuid = `GD-${crypto.randomUUID()}`;
+      await orderRepository.save(order);
+    }
+
+    const apiBaseUrl = (process.env.API_PUBLIC_URL || `http://localhost:${process.env.PORT || 4000}`).replace(/\/$/, "");
+    const fields: Record<string, string> = {
+      amount: amount.toFixed(2),
+      tax_amount: "0",
+      total_amount: amount.toFixed(2),
+      transaction_uuid: order.esewaTransactionUuid,
+      product_code: productCode,
+      product_service_charge: "0",
+      product_delivery_charge: "0",
+      success_url: `${apiBaseUrl}/api/checkout/esewa/success/${encodeURIComponent(order.esewaTransactionUuid!)}`,
+      failure_url: `${apiBaseUrl}/api/checkout/esewa/failure/${encodeURIComponent(order.esewaTransactionUuid!)}`,
+      signed_field_names: "total_amount,transaction_uuid,product_code",
+    };
+    fields.signature = this.signEsewaFields(fields, fields.signed_field_names, secretKey);
+    return { action: formUrl, fields };
+  }
+
+  private decodeEsewaResponse(encodedData: string): Record<string, string> {
+    try {
+      const decoded = JSON.parse(Buffer.from(encodedData, "base64").toString("utf8"));
+      if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error();
+      return decoded;
+    } catch {
+      throw new Error("INVALID_ESEWA_RESPONSE");
+    }
+  }
+
+  private verifyEsewaResponseSignature(response: Record<string, string>, secretKey: string): void {
+    const requiredFields = ["status", "total_amount", "transaction_uuid", "product_code", "signed_field_names"];
+    const signedFieldNames = String(response.signed_field_names || "");
+    const fields = signedFieldNames.split(",");
+    if (requiredFields.some((field) => !fields.includes(field)) || !response.signature) {
+      throw new Error("INVALID_ESEWA_SIGNATURE");
+    }
+    const expected = this.signEsewaFields(response, signedFieldNames, secretKey);
+    const expectedBuffer = Buffer.from(expected);
+    const actualBuffer = Buffer.from(String(response.signature));
+    if (expectedBuffer.length !== actualBuffer.length || !crypto.timingSafeEqual(expectedBuffer, actualBuffer)) {
+      throw new Error("INVALID_ESEWA_SIGNATURE");
+    }
+  }
+
+  async handleEsewaCallback(
+    encodedData: string | undefined,
+    fallbackUuid: string | undefined,
+    isSuccessCallback: boolean,
+  ) {
+    const { statusUrl, productCode, secretKey } = this.getEsewaConfiguration();
+    const response = encodedData ? this.decodeEsewaResponse(encodedData) : null;
+    if (isSuccessCallback && !response) throw new Error("INVALID_ESEWA_RESPONSE");
+    if (response) this.verifyEsewaResponseSignature(response, secretKey);
+
+    const transactionUuid = String(response?.transaction_uuid || fallbackUuid || "");
+    if (!transactionUuid) throw new Error("INVALID_ESEWA_RESPONSE");
+    const order = await orderRepository.findOne({ where: { esewaTransactionUuid: transactionUuid } });
+    if (!order) throw new Error("ORDER_NOT_FOUND");
+    if (!order.paymentMethod.toLowerCase().includes("esewa")) throw new Error("PAYMENT_METHOD_MISMATCH");
+
+    const expectedAmount = Number(order.total);
+    if (response) {
+      const callbackAmount = Number(String(response.total_amount).replace(/,/g, ""));
+      if (response.product_code !== productCode || Math.abs(callbackAmount - expectedAmount) > 0.01) {
+        throw new Error("PAYMENT_AMOUNT_MISMATCH");
+      }
+    }
+
+    const query = new URLSearchParams({
+      product_code: productCode,
+      total_amount: expectedAmount.toFixed(2),
+      transaction_uuid: transactionUuid,
+    });
+    const statusResponse = await fetch(`${statusUrl}?${query.toString()}`, { signal: AbortSignal.timeout(10000) });
+    if (!statusResponse.ok) throw new Error("ESEWA_STATUS_UNAVAILABLE");
+    const gatewayStatus: any = await statusResponse.json();
+    const gatewayAmount = Number(String(gatewayStatus.total_amount ?? "").replace(/,/g, ""));
+    if (
+      gatewayStatus.product_code !== productCode ||
+      gatewayStatus.transaction_uuid !== transactionUuid ||
+      !Number.isFinite(gatewayAmount) ||
+      Math.abs(gatewayAmount - expectedAmount) > 0.01
+    ) {
+      throw new Error("ESEWA_STATUS_MISMATCH");
+    }
+
+    const status = String(gatewayStatus.status || "").toUpperCase();
+    if (status === "COMPLETE") {
+      await orderService.finalizeEsewaPayment(order.id);
+      return { orderId: order.id, status: "success" as const };
+    }
+
+    if (["CANCELED", "NOT_FOUND"].includes(status)) {
+      await orderService.failEsewaPayment(order.id);
+      return { orderId: order.id, status: "failed" as const };
+    }
+    return { orderId: order.id, status: "pending" as const };
+  }
+
+  async reconcileStaleEsewaPayments(): Promise<void> {
+    const cutoff = new Date(Date.now() - 30 * 60 * 1000);
+    const pendingOrders = await orderRepository.find({
+      where: { paymentMethod: "eSewa Mobile Wallet", paymentStatus: "Pending", status: "Awaiting Payment" },
+    });
+    for (const order of pendingOrders) {
+      if (!order.esewaTransactionUuid || !order.createdAt || order.createdAt > cutoff) continue;
+      try {
+        await this.handleEsewaCallback(undefined, order.esewaTransactionUuid, false);
+      } catch (error: any) {
+        console.warn(`Could not reconcile stale eSewa checkout ${order.id}:`, error?.message || error);
+      }
+    }
+  }
+
   async getSettings(): Promise<CheckoutSettings> {
     const settingsList = await settingRepository.find();
     const settingsMap: Record<string, string> = {};
@@ -316,103 +468,6 @@ export class CheckoutService {
       coupon: couponResult?.valid ? couponResult : null,
       freeDeliveryThreshold: settings.freeDeliveryThreshold,
       awayFromFreeDelivery: Math.max(0, settings.freeDeliveryThreshold - subtotal),
-    };
-  }
-
-  async verifyEsewaPayment(data: {
-    orderId?: string;
-    amount?: number;
-    refId?: string;
-    data?: string;
-    encodedData?: string;
-  }) {
-    let orderId = data.orderId;
-    let amount = data.amount;
-    let refId = data.refId;
-
-    const rawData = data.data || data.encodedData;
-    if (rawData && typeof rawData === "string") {
-      try {
-        const decoded = JSON.parse(Buffer.from(rawData, "base64").toString("utf-8"));
-        orderId = orderId || decoded.transaction_uuid || decoded.orderId;
-        amount =
-          amount !== undefined
-            ? amount
-            : Number(String(decoded.total_amount || decoded.amount || "").replace(/,/g, ""));
-        refId = refId || decoded.transaction_code || decoded.refId;
-      } catch (e) {
-        if (!orderId) orderId = rawData;
-      }
-    }
-
-    if (!orderId) {
-      throw new Error("INVALID_PAYMENT_PAYLOAD");
-    }
-
-    const order = await orderRepository.findOne({
-      where: { id: orderId },
-    });
-
-    if (!order) {
-      throw new Error("ORDER_NOT_FOUND");
-    }
-
-    if (order.paymentStatus === "Paid") {
-      return {
-        success: true,
-        message: "Order has already been verified and marked as Paid.",
-        orderId: order.id,
-        paymentStatus: order.paymentStatus,
-      };
-    }
-
-    // In testing or direct verification, default amount to order total if omitted
-    if (amount === undefined || amount === null) {
-      amount = Number(order.total);
-    }
-
-    if (Math.abs(Number(order.total) - Number(amount)) > 0.05) {
-      throw new Error("PAYMENT_AMOUNT_MISMATCH");
-    }
-
-    const productCode = process.env.ESEWA_PRODUCT_CODE || "EPAYTEST";
-    const isProd = process.env.NODE_ENV === "production";
-    const esewaStatusUrl = isProd
-      ? "https://epay.esewa.com.np/api/epay/transaction/status/"
-      : "https://rc-epay.esewa.com.np/api/epay/transaction/status/";
-
-    if (refId && process.env.ESEWA_SECRET_KEY) {
-      try {
-        const query = new URLSearchParams({
-          product_code: productCode,
-          total_amount: String(order.total),
-          transaction_uuid: order.id,
-        });
-
-        const res = await fetch(`${esewaStatusUrl}?${query.toString()}`);
-        if (res.ok) {
-          const resData: any = await res.json().catch(() => ({}));
-          if (resData.status !== "COMPLETE") {
-            throw new Error(`ESEWA_VERIFICATION_FAILED: ${resData.status || "Incomplete"}`);
-          }
-        }
-      } catch (err: any) {
-        if (err?.message?.startsWith("ESEWA_VERIFICATION_FAILED")) throw err;
-        console.warn("eSewa verification network call error, checking test credentials", err);
-      }
-    } else if (isProd && !process.env.ESEWA_SECRET_KEY) {
-      throw new Error("ESEWA_GATEWAY_NOT_CONFIGURED: Missing ESEWA_SECRET_KEY");
-    }
-
-    order.paymentStatus = "Paid";
-    order.paymentMethod = "eSewa Mobile Wallet";
-    await orderRepository.save(order);
-
-    return {
-      success: true,
-      orderId: order.id,
-      paymentStatus: "Paid",
-      transactionReference: refId || `ESEWA-${Date.now()}`,
     };
   }
 

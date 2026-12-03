@@ -61,6 +61,7 @@ export class OrderService {
     const paymentMethod = validMethods.includes(body.paymentMethod || "")
       ? body.paymentMethod!
       : "Cash on Delivery";
+    const isEsewaPayment = paymentMethod === "eSewa Mobile Wallet";
 
     // Orders always begin as Pending until server-side gateway verification
     const paymentStatus = "Pending";
@@ -239,11 +240,11 @@ export class OrderService {
               discount = coupon.maxDiscount;
             }
 
-            coupon.timesUsed += 1;
-            await txCouponRepo.save(coupon);
             appliedCouponCode = cleanCode;
 
-            // Save redemption log
+            // Hold the coupon use with this pending payment. It is released if payment fails.
+            coupon.timesUsed += 1;
+            await txCouponRepo.save(coupon);
             const redemption = txRedemptionRepo.create({
               couponCode: cleanCode,
               userId,
@@ -280,13 +281,15 @@ export class OrderService {
         id: orderId,
         userId,
         date: new Date().toISOString(),
-        status: "Pending",
+        status: isEsewaPayment ? "Awaiting Payment" : "Pending",
         subtotal,
         deliveryFee,
         discount,
         total,
         paymentMethod,
         paymentStatus,
+        esewaTransactionUuid: isEsewaPayment ? `GD-${crypto.randomUUID()}` : null,
+        clearCartAfterPayment: body.fromCart !== false,
         deliveryAddress: body.deliveryAddress,
         recipientName: body.recipientName,
         recipientPhone: body.recipientPhone,
@@ -296,7 +299,7 @@ export class OrderService {
       const createdOrder = await txOrderRepo.save(order);
 
       // Clear from cart
-      if (body.fromCart !== false) {
+      if (!isEsewaPayment && body.fromCart !== false) {
         for (const item of items) {
           await txCartRepo.delete({
             userId,
@@ -306,7 +309,7 @@ export class OrderService {
       }
 
       // Reward points
-      const earnedPts = Math.floor(total / 10) || 0;
+      const earnedPts = isEsewaPayment ? 0 : Math.floor(total / 10) || 0;
       if (earnedPts > 0) {
         const user = await txUserRepo.findOne({ where: { id: userId } });
         if (user) {
@@ -325,13 +328,13 @@ export class OrderService {
       return createdOrder;
     });
 
-    const userOrders = await orderRepository.find({
+    const userOrders = (await orderRepository.find({
       where: { userId },
       order: { createdAt: "DESC" },
-    });
+    })).filter((order) => order.paymentMethod !== "eSewa Mobile Wallet" || order.paymentStatus === "Paid");
 
     const customer = await userRepository.findOne({ where: { id: userId } });
-    if (customer?.email) {
+    if (!isEsewaPayment && customer?.email) {
       await emailService.sendOrderConfirmation({
         email: customer.email,
         orderId: savedOrder.id,
@@ -349,11 +352,111 @@ export class OrderService {
     };
   }
 
+  async finalizeEsewaPayment(orderId: string): Promise<Order> {
+    const result = await appDataSource.transaction(async (manager) => {
+      const orders = manager.getRepository(Order);
+      const order = await orders.findOne({ where: { id: orderId }, lock: { mode: "pessimistic_write" } });
+      if (!order) throw new Error("ORDER_NOT_FOUND");
+      if (order.paymentStatus === "Paid") return { order, newlyPaid: false };
+      if (order.paymentStatus === "Failed") throw new Error("ESEWA_PAYMENT_ALREADY_FAILED");
+      if (order.paymentMethod !== "eSewa Mobile Wallet") throw new Error("PAYMENT_METHOD_MISMATCH");
+
+      order.paymentStatus = "Paid";
+      order.status = "Pending";
+      await orders.save(order);
+
+      if (order.clearCartAfterPayment) {
+        const items: Array<{ productId?: string }> = JSON.parse(order.itemsJson || "[]");
+        const carts = manager.getRepository(Cart);
+        for (const item of items) {
+          if (item.productId) await carts.delete({ userId: order.userId, productId: item.productId });
+        }
+      }
+
+      const earnedPoints = Math.floor(Number(order.total || 0) / 10);
+      if (earnedPoints > 0) {
+        const users = manager.getRepository(User);
+        const user = await users.findOne({ where: { id: order.userId }, lock: { mode: "pessimistic_write" } });
+        if (user) {
+          user.rewardPoints = Number(user.rewardPoints || 0) + earnedPoints;
+          await users.save(user);
+          await manager.getRepository(RewardLog).save(manager.getRepository(RewardLog).create({
+            userId: order.userId,
+            label: "Order reward",
+            points: earnedPoints,
+          }));
+        }
+      }
+      return { order, newlyPaid: true };
+    });
+
+    if (result.newlyPaid) {
+      const customer = await userRepository.findOne({ where: { id: result.order.userId } });
+      if (customer?.email) {
+        await emailService.sendOrderConfirmation({
+          email: customer.email,
+          orderId: result.order.id,
+          recipientName: result.order.recipientName,
+          total: result.order.total,
+          itemsJson: result.order.itemsJson,
+          deliveryAddress: result.order.deliveryAddress,
+        }).catch((error) => console.error(`Order confirmation email could not be delivered for order ${result.order.id}:`, error));
+      }
+    }
+    return result.order;
+  }
+
+  async failEsewaPayment(orderId: string): Promise<void> {
+    await appDataSource.transaction(async (manager) => {
+      const orders = manager.getRepository(Order);
+      const order = await orders.findOne({ where: { id: orderId }, lock: { mode: "pessimistic_write" } });
+      if (!order || order.paymentStatus === "Paid" || order.paymentStatus === "Failed") return;
+      if (order.paymentMethod !== "eSewa Mobile Wallet") throw new Error("PAYMENT_METHOD_MISMATCH");
+
+      const products = manager.getRepository(Product);
+      const items: Array<{ productId?: string; quantity?: number; variant?: { id?: string; name?: string } }> =
+        JSON.parse(order.itemsJson || "[]");
+      for (const item of items) {
+        if (!item.productId) continue;
+        const product = await products.findOne({ where: { id: item.productId }, lock: { mode: "pessimistic_write" } });
+        if (!product) continue;
+        const quantity = Number(item.quantity || 0);
+        product.stock = Number(product.stock || 0) + quantity;
+        if (item.variant && product.variantsJson) {
+          try {
+            const variants = JSON.parse(product.variantsJson);
+            const variant = variants.find((entry: any) => entry.id === item.variant?.id || entry.name === item.variant?.name);
+            if (variant && variant.stock !== undefined) variant.stock = Number(variant.stock || 0) + quantity;
+            product.variantsJson = JSON.stringify(variants);
+          } catch { /* Preserve the product's existing variant data if it is malformed. */ }
+        }
+        await products.save(product);
+      }
+
+      const redemptions = manager.getRepository(CouponRedemption);
+      const heldRedemptions = await redemptions.find({ where: { orderId } });
+      const coupons = manager.getRepository(Coupon);
+      for (const redemption of heldRedemptions) {
+        const coupon = await coupons.findOne({ where: { code: redemption.couponCode }, lock: { mode: "pessimistic_write" } });
+        if (coupon) {
+          coupon.timesUsed = Math.max(0, Number(coupon.timesUsed || 0) - 1);
+          await coupons.save(coupon);
+        }
+      }
+      if (heldRedemptions.length) await redemptions.remove(heldRedemptions);
+
+      order.paymentStatus = "Failed";
+      order.status = "Cancelled";
+      await orders.save(order);
+    });
+  }
+
   async getUserOrders(userId: number): Promise<Order[]> {
-    return await orderRepository.find({
+    const orders = await orderRepository.find({
       where: { userId },
       order: { createdAt: "DESC" },
     });
+    return orders.filter((order) => order.paymentMethod !== "eSewa Mobile Wallet" || order.paymentStatus === "Paid");
   }
 
   async getOrderById(id: string, userId?: number, role?: string): Promise<Order> {
