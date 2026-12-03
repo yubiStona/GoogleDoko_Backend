@@ -5,6 +5,8 @@ import { vendorOnly } from "../middleware/role.middleware";
 import { upload } from "../middleware/upload.middleware";
 import { validateRequest } from "../middleware/validation.middleware";
 import { vendorProductValidator } from "../validations/vendor.validator";
+import { body } from "express-validator";
+import vendorSupportChatController from "../controllers/vendor-support-chat.controller";
 
 const router = Router();
 
@@ -12,6 +14,16 @@ router.use(authenticate, vendorOnly);
 
 // Dashboard
 router.get("/dashboard", vendorController.getVendorDashboard);
+
+// Persistent conversation with marketplace support
+router.get("/support-chat", vendorSupportChatController.getVendorThread);
+router.get("/support-chat/unread-count", vendorSupportChatController.getVendorUnreadCount);
+router.post(
+  "/support-chat/messages",
+  body("body").isString().trim().isLength({ min: 1, max: 2000 }),
+  validateRequest,
+  vendorSupportChatController.sendVendorMessage,
+);
 
 // Products
 router.get("/products", vendorController.getVendorProducts);

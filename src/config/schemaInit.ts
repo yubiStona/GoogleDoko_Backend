@@ -2,6 +2,28 @@ import { DataSource } from "typeorm";
 
 export async function initAppSchema(dataSource: DataSource): Promise<void> {
   try {
+    await dataSource.query(`CREATE TABLE IF NOT EXISTS vendor_support_conversations (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      vendor_user_id INT NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'open',
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_vendor_support_vendor (vendor_user_id),
+      INDEX idx_vendor_support_status_updated (status, updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    await dataSource.query(`CREATE TABLE IF NOT EXISTS vendor_support_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      conversation_id INT NOT NULL,
+      sender_user_id INT NOT NULL,
+      sender_role VARCHAR(20) NOT NULL,
+      body TEXT NOT NULL,
+      read_at DATETIME NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_vendor_support_messages_conversation (conversation_id, id),
+      INDEX idx_vendor_support_messages_unread (conversation_id, sender_role, read_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
     await dataSource.query(`CREATE TABLE IF NOT EXISTS homepage_sections (
       section_key VARCHAR(80) PRIMARY KEY,
       draft_content JSON NULL,

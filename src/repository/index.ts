@@ -13,6 +13,8 @@ import {
   Coupon,
   CouponRedemption,
   SupportMessage,
+  VendorSupportConversation,
+  VendorSupportMessage,
   Subscriber,
   PlatformSetting,
   RewardLog,
@@ -48,6 +50,9 @@ export const couponRepository = appDataSource.getRepository(Coupon);
 export const couponRedemptionRepository = appDataSource.getRepository(CouponRedemption);
 
 export const supportMessageRepository = appDataSource.getRepository(SupportMessage);
+
+export const vendorSupportConversationRepository = appDataSource.getRepository(VendorSupportConversation);
+export const vendorSupportMessageRepository = appDataSource.getRepository(VendorSupportMessage);
 
 export const subscriberRepository = appDataSource.getRepository(Subscriber);
 
