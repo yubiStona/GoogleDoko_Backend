@@ -13,6 +13,7 @@ import { Product } from "../entities/product.entity";
 import { Vendor } from "../entities/vendor.entity";
 import lifestyleService from "./lifestyle.service";
 import authService from "./auth.service";
+import productAnnouncementService from "./product-announcement.service";
 
 export class VendorService {
   async getVendorProducts(userId: number): Promise<Product[]> {
@@ -72,6 +73,7 @@ export class VendorService {
     const origin = vendorLocation || vendor?.location || "Nepal";
 
     if (current) {
+      const wasPublished = Number(current.active) === 1;
       current.name = body.name ?? current.name;
       current.category = body.category ?? current.category;
       current.weight = body.weight ?? current.weight;
@@ -80,7 +82,10 @@ export class VendorService {
       current.active = body.active !== undefined ? (body.active ? 1 : 0) : current.active;
       current.image = body.image ?? current.image;
       current.description = body.description ?? current.description;
-      await productRepository.save(current);
+      const saved = await productRepository.save(current);
+      if (!wasPublished && Number(saved.active) === 1) {
+        void productAnnouncementService.announceIfPublished(saved).catch((error) => console.error("Product announcement failed:", error));
+      }
     } else {
       const newProduct = productRepository.create({
         id,
@@ -96,7 +101,10 @@ export class VendorService {
         origin,
         description: body.description || "",
       });
-      await productRepository.save(newProduct);
+      const saved = await productRepository.save(newProduct);
+      if (Number(saved.active) === 1) {
+        void productAnnouncementService.announceIfPublished(saved).catch((error) => console.error("Product announcement failed:", error));
+      }
     }
 
     if (body.lifestyles !== undefined || body.lifestyleIds !== undefined) {

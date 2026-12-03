@@ -17,6 +17,7 @@ import { Cart } from "../entities/cart.entity";
 import { Coupon, CouponRedemption } from "../entities/coupon.entity";
 import { RewardLog } from "../entities/reward-log.entity";
 import { appDataSource } from "../config/database";
+import emailService from "./email.service";
 
 export interface CreateOrderInput {
   id?: string;
@@ -328,6 +329,18 @@ export class OrderService {
       where: { userId },
       order: { createdAt: "DESC" },
     });
+
+    const customer = await userRepository.findOne({ where: { id: userId } });
+    if (customer?.email) {
+      await emailService.sendOrderConfirmation({
+        email: customer.email,
+        orderId: savedOrder.id,
+        recipientName: savedOrder.recipientName,
+        total: savedOrder.total,
+        itemsJson: savedOrder.itemsJson,
+        deliveryAddress: savedOrder.deliveryAddress,
+      }).catch((error) => console.error(`Order confirmation email could not be delivered for order ${savedOrder.id}:`, error));
+    }
 
     return {
       id: orderId,

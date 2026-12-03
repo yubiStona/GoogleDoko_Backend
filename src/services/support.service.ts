@@ -7,6 +7,7 @@ import {
   SupportMessage,
   Subscriber,
 } from "../entities/support.entity";
+import emailService from "./email.service";
 
 export interface SubmitInquiryInput {
   fullName: string;
@@ -72,7 +73,10 @@ export class SupportService {
     }
 
     const subscriber = subscriberRepository.create({ email });
-    return await subscriberRepository.save(subscriber);
+    const savedSubscriber = await subscriberRepository.save(subscriber);
+    await emailService.sendNewsletterConfirmation(email)
+      .catch((error) => console.error("Newsletter confirmation email could not be delivered:", error));
+    return savedSubscriber;
   }
 
   async getAllSubscribers(): Promise<Subscriber[]> {

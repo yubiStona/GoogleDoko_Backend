@@ -20,6 +20,7 @@ import { PlatformSetting } from "../entities/setting.entity";
 import { SupportMessage } from "../entities/support.entity";
 import { Subscriber } from "../entities/support.entity";
 import { isLifestyleProduct } from "./place.service";
+import productAnnouncementService from "./product-announcement.service";
 
 export class AdminService {
   async getOverview() {
@@ -246,14 +247,23 @@ export class AdminService {
     }
 
     if (product) {
+      const wasPublished = Number(product.active) === 1;
       Object.assign(product, body);
-      return await productRepository.save(product);
+      const saved = await productRepository.save(product);
+      if (!wasPublished && Number(saved.active) === 1) {
+        void productAnnouncementService.announceIfPublished(saved).catch((error) => console.error("Product announcement failed:", error));
+      }
+      return saved;
     } else {
       const newProduct = productRepository.create({
         ...body,
         id,
       } as any) as unknown as Product;
-      return await productRepository.save(newProduct);
+      const saved = await productRepository.save(newProduct);
+      if (Number(saved.active) === 1) {
+        void productAnnouncementService.announceIfPublished(saved).catch((error) => console.error("Product announcement failed:", error));
+      }
+      return saved;
     }
   }
 
