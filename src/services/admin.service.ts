@@ -309,6 +309,10 @@ export class AdminService {
       throw new Error("ORDER_NOT_FOUND");
     }
 
+    if (order.paymentMethod === "eSewa Mobile Wallet" && order.paymentStatus !== "Paid") {
+      throw new Error("PAYMENT_REQUIRED");
+    }
+
     const lower = String(rawStatus || "").trim().toLowerCase();
     const map: Record<string, string> = {
       pending: "Pending",

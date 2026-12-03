@@ -114,6 +114,10 @@ export class VendorController {
         sendError(res, 404, messages.order.notFound);
         return;
       }
+      if (error?.message === "PAYMENT_REQUIRED") {
+        sendError(res, 400, "Verify eSewa payment before updating this order's fulfillment status.");
+        return;
+      }
       if (error?.message === "FORBIDDEN") {
         sendError(res, 403, messages.vendor.forbidden);
         return;

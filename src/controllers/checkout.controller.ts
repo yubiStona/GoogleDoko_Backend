@@ -42,21 +42,49 @@ export class CheckoutController {
     }
   }
 
-  async verifyEsewa(req: Request, res: Response): Promise<void> {
+  async initiateEsewa(req: Request, res: Response): Promise<void> {
     try {
-      const result = await checkoutService.verifyEsewaPayment(req.body);
-      sendSuccess(res, 200, "eSewa payment verified successfully.", result);
+      const orderId = String(req.body?.orderId || "");
+      if (!orderId) {
+        sendError(res, 400, "Order ID is required.");
+        return;
+      }
+      const result = await checkoutService.initiateEsewaPayment(req.user!.id, orderId);
+      sendSuccess(res, 200, "eSewa checkout is ready.", result);
     } catch (error: any) {
       if (error?.message === "ORDER_NOT_FOUND") {
         sendError(res, 404, messages.order.notFound);
         return;
       }
-      if (error?.message === "PAYMENT_AMOUNT_MISMATCH") {
-        sendError(res, 400, "Payment amount does not match the order total.");
+      if (error?.message === "PAYMENT_METHOD_MISMATCH" || error?.message === "ORDER_ALREADY_PAID") {
+        sendError(res, 400, error.message);
         return;
       }
-      sendError(res, 400, error?.message || "eSewa payment verification failed.");
+      sendError(res, 400, error?.message || "Could not start eSewa checkout.");
     }
+  }
+
+  async esewaCallback(req: Request, res: Response, isSuccessCallback: boolean): Promise<void> {
+    let orderId = String(req.query.orderId || "");
+    let paymentResult: "success" | "failed" | "pending" = "failed";
+    const encodedData = typeof req.query.data === "string" ? req.query.data : undefined;
+    const transactionUuid = typeof req.query.transaction_uuid === "string"
+      ? req.query.transaction_uuid
+      : typeof req.params.transactionUuid === "string" ? req.params.transactionUuid : undefined;
+
+    try {
+      const result = await checkoutService.handleEsewaCallback(encodedData, transactionUuid, isSuccessCallback);
+      orderId = result.orderId;
+      paymentResult = result.status;
+    } catch (error: any) {
+      console.error("eSewa callback verification failed:", error?.message || error);
+      if (error?.message === "ESEWA_STATUS_UNAVAILABLE") paymentResult = "pending";
+    }
+
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
+    const query = new URLSearchParams({ payment: paymentResult });
+    if (orderId) query.set("orderId", orderId);
+    res.redirect(303, `${frontendUrl}/checkout/confirmation?${query.toString()}`);
   }
 
   async verifyKhalti(req: Request, res: Response): Promise<void> {
