@@ -14,6 +14,7 @@ import { body, param } from "express-validator";
 import websitePageController from "../controllers/website-page.controller";
 import websiteCategoryController from "../controllers/website-category.controller";
 import contentHistoryController from "../controllers/content-history.controller";
+import vendorSupportChatController from "../controllers/vendor-support-chat.controller";
 import {
   updateSettingsValidator,
   updateSupportStatusValidator,
@@ -25,6 +26,29 @@ const router = Router();
 router.post("/login", loginValidator, validateRequest, authController.login);
 
 router.use(authenticate, adminOnly);
+
+// Saved vendor conversations; all endpoints require an admin session.
+router.get("/vendor-support/conversations", vendorSupportChatController.listAdminConversations);
+router.get(
+  "/vendor-support/conversations/:id",
+  param("id").isInt({ min: 1 }),
+  validateRequest,
+  vendorSupportChatController.getAdminThread,
+);
+router.post(
+  "/vendor-support/conversations/:id/messages",
+  param("id").isInt({ min: 1 }),
+  body("body").isString().trim().isLength({ min: 1, max: 2000 }),
+  validateRequest,
+  vendorSupportChatController.sendAdminMessage,
+);
+router.patch(
+  "/vendor-support/conversations/:id/status",
+  param("id").isInt({ min: 1 }),
+  body("status").isIn(["open", "resolved"]),
+  validateRequest,
+  vendorSupportChatController.updateStatus,
+);
 
 // Website CMS (all routes below this point require an authenticated admin).
 router.get("/cms/homepage", homepageCmsController.getAdmin.bind(homepageCmsController));

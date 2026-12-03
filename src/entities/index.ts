@@ -9,6 +9,7 @@ export * from "./wishlist.entity";
 export * from "./review.entity";
 export * from "./coupon.entity";
 export * from "./support.entity";
+export * from "./vendor-support-conversation.entity";
 export * from "./setting.entity";
 export * from "./reward-log.entity";
 export * from "./password-reset.entity";
