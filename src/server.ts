@@ -5,7 +5,6 @@ dotenv.config();
 
 import app from "./app";
 import { appDataSource } from "./config/database";
-import { initAppSchema } from "./config/schemaInit";
 import lifestyleService from "./services/lifestyle.service";
 
 const PORT = Number(process.env.PORT) || 4000;
@@ -16,8 +15,9 @@ const startServer = async (): Promise<void> => {
 
     console.log("Database connected successfully.");
 
-    await initAppSchema(appDataSource);
-    await lifestyleService.initLifestyleTables(appDataSource);
+    await appDataSource.runMigrations({ transaction: "all" });
+    console.log("Database migrations applied successfully.");
+    await lifestyleService.seedInitialLifestyleData(appDataSource);
 
     app.listen(PORT, () => {
       console.log(`GoogleDoko API running on port ${PORT}`);

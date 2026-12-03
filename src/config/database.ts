@@ -125,5 +125,8 @@ export const appDataSource = new DataSource({
    */
   synchronize: false,
 
+  migrations: [__dirname + "/../migrations/*{.ts,.js}"],
+  migrationsTableName: "typeorm_migrations",
+
   logging: false,
 });

@@ -533,36 +533,8 @@ const INITIAL_LIFESTYLE_PRODUCTS = [
 ];
 
 export class LifestyleService {
-  async initLifestyleTables(dataSource: DataSource): Promise<void> {
+  async seedInitialLifestyleData(dataSource: DataSource): Promise<void> {
     try {
-      await dataSource.query(`
-        CREATE TABLE IF NOT EXISTS lifestyle_collections (
-          id VARCHAR(100) PRIMARY KEY,
-          name VARCHAR(255) NOT NULL,
-          slug VARCHAR(255) NOT NULL UNIQUE,
-          description TEXT,
-          image VARCHAR(500) DEFAULT '',
-          icon VARCHAR(100) DEFAULT '',
-          subcategories_json TEXT,
-          display_order INT DEFAULT 0,
-          is_active INT DEFAULT 1,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        );
-      `);
-
-      await dataSource.query(`
-        CREATE TABLE IF NOT EXISTS product_lifestyles (
-          product_id VARCHAR(100) NOT NULL,
-          lifestyle_id VARCHAR(100) NOT NULL,
-          subcategory VARCHAR(100) NULL,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          PRIMARY KEY (product_id, lifestyle_id),
-          INDEX idx_lifestyle_id (lifestyle_id),
-          INDEX idx_product_id (product_id)
-        );
-      `);
-
       // Check if collections exist
       const existingCollections: any[] = await dataSource.query(
         "SELECT COUNT(*) as count FROM lifestyle_collections"
